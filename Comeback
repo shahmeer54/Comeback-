@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StudyHub — Personal PDF Library &amp; Reader</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+    };
+  </script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- PDF.js Library (CDN) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    .dark ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    .dark ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    #pdf-canvas {
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.25), 0 8px 10px -6px rgba(0, 0, 0, 0.2);
+      transition: transform 0.15s ease;
+    }
+  </style>
+</head>
+<body class="dark bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-screen flex flex-col overflow-hidden transition-colors duration-200">
+
+  <!-- Main Workspace Wrapper -->
+  <div id="app-shell" class="flex-1 flex overflow-hidden relative">
+
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="hidden fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-30 lg:hidden"></div>
+
+    <!-- LEFT SIDEBAR: Study Library & Subject Folders -->
+    <aside id="library-sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-72 sm:w-80 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-in-out shrink-0">
+      
+      <!-- Brand Header -->
+      <div class="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shadow-sm">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-sm font-bold tracking-tight text-slate-900 dark:text-white">StudyHub Library</h1>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">GitHub Hosted PDF Workspace</p>
+          </div>
+        </div>
+        <button id="close-sidebar-btn" class="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Close library sidebar">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Search & Add Action -->
+      <div class="p-3 space-y-2.5 border-b border-slate-200 dark:border-slate-800">
+        <div class="relative">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <input
+            id="search-input"
+            type="text"
+            placeholder="Search PDFs or topics..."
+            class="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500"
+          />
+        </div>
+
+        <div class="flex gap-2">
+          <button id="open-add-modal-btn" class="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition shadow-xs">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>Add Online PDF</span>
+          </button>
+          <label for="local-file-upload" title="Open local PDF from device" class="cursor-pointer inline-flex items-center justify-center px-3 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+          </label>
+          <input id="local-file-upload" type="file" accept="application/pdf" class="hidden" />
+        </div>
+      </div>
+
+      <!-- Subject Folders Filter -->
+      <div class="px-3 py-2.5 border-b border-slate-200 dark:border-slate-800">
+        <div class="flex items-center justify-between mb-1.5 px-1">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Subject Folders</span>
+          <span id="total-docs-badge" class="text-[11px] font-medium text-slate-500 dark:text-slate-400">0 files</span>
+        </div>
+        <div id="subject-folders" class="flex flex-wrap gap-1.5">
+          <!-- Populated dynamically by JS -->
+        </div>
+      </div>
+
+      <!-- Filtered PDF Document List -->
+      <div id="pdf-list" class="flex-1 overflow-y-auto p-3 space-y-2">
+        <!-- Populated dynamically by JS -->
+      </div>
+
+      <!-- Sidebar Footer: Export Config for GitHub -->
+      <div class="p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 flex items-center justify-between gap-2">
+        <button id="export-config-btn" class="w-full py-1.5 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-200/70 dark:hover:bg-slate-800 text-[11px] font-medium text-slate-600 dark:text-slate-300 transition flex items-center justify-center gap-1.5">
+          <svg class="w-3.5 h-3.5 text-sky-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+          <span>Copy Library JSON for GitHub</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- CENTER STAGE: Reader Toolbar + PDF Canvas -->
+    <div class="flex-1 flex flex-col min-w-0 bg-slate-200/70 dark:bg-slate-950">
+
+      <!-- Reader Top Toolbar -->
+      <header class="bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 z-20">
+        
+        <!-- Left: Sidebar Toggle & Active Document Info -->
+        <div class="flex items-center gap-2 min-w-0">
+          <button id="open-sidebar-btn" title="Toggle Library Sidebar" class="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span id="active-subject-tag" class="hidden sm:inline-block px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide rounded-md bg-sky-500/15 text-sky-600 dark:text-sky-400">
+                Study
+              </span>
+              <h2 id="doc-title" class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate max-w-[150px] sm:max-w-[260px]">
+                Select a PDF to study
+              </h2>
+            </div>
+            <p id="doc-status" class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Ready</p>
+          </div>
+        </div>
+
+        <!-- Center: Page Navigation & Zoom Controls -->
+        <div class="flex items-center gap-1 sm:gap-1.5 order-3 sm:order-2 w-full sm:w-auto justify-center pt-1.5 sm:pt-0 border-t sm:border-t-0 border-slate-200 dark:border-slate-800">
+          <button id="prev-page" title="Previous Page (Left Arrow)" class="p-1.5 sm:p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 disabled:pointer-events-none transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+
+          <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-medium">
+            <input
+              id="page-input"
+              type="number"
+              min="1"
+              value="0"
+              aria-label="Current page"
+              class="w-9 bg-transparent text-center text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-sky-500 rounded"
+            />
+            <span class="text-slate-400">/</span>
+            <span id="page-count" class="text-slate-600 dark:text-slate-300">0</span>
+          </div>
+
+          <button id="next-page" title="Next Page (Right Arrow)" class="p-1.5 sm:p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 disabled:pointer-events-none transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+
+          <div class="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-0.5"></div>
+
+          <button id="zoom-out" title="Zoom Out (-)" class="p-1.5 sm:p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M20 12H4" />
+            </svg>
+          </button>
+
+          <button id="zoom-reset" title="Reset Zoom" class="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium min-w-[50px] text-center hover:border-sky-500 transition">
+            <span id="zoom-level">100%</span>
+          </button>
+
+          <button id="zoom-in" title="Zoom In (+)" class="p-1.5 sm:p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Right: Study Scratchpad, Theme Toggle, Fullscreen & Download -->
+        <div class="flex items-center gap-1.5 order-2 sm:order-3">
+          <!-- Scratchpad Toggle -->
+          <button id="toggle-notes-btn" title="Toggle Study Scratchpad" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs font-semibold transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+            </svg>
+            <span class="hidden md:inline">Notes</span>
+          </button>
+
+          <!-- Dark/Light Study Theme Toggle -->
+          <button id="theme-toggle-btn" title="Switch Light / Dark Study Mode" class="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+            <!-- Sun Icon (shown in dark mode) -->
+            <svg id="icon-sun" class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+            </svg>
+            <!-- Moon Icon (shown in light mode) -->
+            <svg id="icon-moon" class="w-4 h-4 hidden text-slate-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+            </svg>
+          </button>
+
+          <!-- Full-Screen Reading Mode -->
+          <button id="fullscreen-btn" title="Full-Screen Reading Mode" class="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+            </svg>
+          </button>
+
+          <!-- Download / Open Original PDF -->
+          <button id="download-btn" title="Download or Open PDF" class="p-2 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-40 disabled:pointer-events-none text-white transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Scrollable PDF Canvas Container -->
+      <main id="viewer-container" class="flex-1 overflow-auto relative flex justify-center items-start p-4 sm:p-8">
+        
+        <!-- Loading Spinner -->
+        <div id="loader" class="hidden absolute inset-0 bg-slate-100/80 dark:bg-slate-950/80 backdrop-blur-xs flex flex-col items-center justify-center z-10 gap-3">
+          <div class="w-10 h-10 border-4 border-sky-500/30 border-t-sky-500 rounded-full animate-spin"></div>
+          <p class="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300">Loading study document...</p>
+        </div>
+
+        <!-- Welcome / Fallback State -->
+        <div id="empty-state" class="hidden max-w-md w-full my-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 text-center shadow-lg">
+          <div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-sky-500/15 text-sky-500 flex items-center justify-center">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+            </svg>
+          </div>
+          <h3 class="text-base font-bold text-slate-900 dark:text-white mb-1">Welcome to Your StudyHub</h3>
+          <p id="empty-state-msg" class="text-xs text-slate-500 dark:text-slate-400 mb-5 leading-relaxed">
+            Pick any PDF from your subject folders on the left, add an online PDF URL, or upload a local file to start studying.
+          </p>
+          <div class="flex flex-wrap justify-center gap-2">
+            <button id="empty-add-btn" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white transition">
+              + Add Online PDF Link
+            </button>
+            <a id="open-external-fallback" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs font-semibold transition">
+              Open PDF in New Tab ↗
+            </a>
+          </div>
+        </div>
+
+        <!-- Rendered PDF Page -->
+        <div id="canvas-wrapper" class="hidden relative my-auto">
+          <canvas id="pdf-canvas" class="rounded-md bg-white"></canvas>
+        </div>
+      </main>
+    </div>
+
+    <!-- RIGHT PANEL: Per-PDF Quick Study Scratchpad -->
+    <aside id="notes-panel" class="hidden fixed lg:static inset-y-0 right-0 z-40 w-80 sm:w-96 bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 flex flex-col shadow-2xl lg:shadow-none shrink-0">
+      <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Study Scratchpad</h3>
+          <p id="notes-doc-name" class="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[210px]">No PDF selected</p>
+        </div>
+        <div class="flex items-center gap-1">
+          <button id="copy-notes-btn" title="Copy Notes" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+          </button>
+          <button id="close-notes-btn" title="Close Scratchpad" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="p-3 flex-1 flex flex-col gap-2">
+        <div class="flex items-center justify-between text-[11px] text-slate-400">
+          <span>Auto-saved per PDF in browser</span>
+          <button id="insert-page-stamp-btn" class="text-sky-600 dark:text-sky-400 hover:underline font-medium">+ Stamp Page #</button>
+        </div>
+        <textarea
+          id="study-notes-textarea"
+          placeholder="Write formulas, key definitions, page summaries, or questions here while reading..."
+          class="flex-1 w-full p-3 rounded-xl bg-amber-50/50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm leading-relaxed text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500 resize-none"
+        ></textarea>
+      </div>
+    </aside>
+
+  </div>
+
+  <!-- MODAL: Add Online Hosted PDF -->
+  <div id="add-pdf-modal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-md w-full p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-slate-900 dark:text-white">Add Online Hosted PDF</h3>
+        <button id="close-modal-btn" class="p-1 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="add-pdf-form" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Document Title *</label>
+          <input
+            id="pdf-title-input"
+            type="text"
+            required
+            placeholder="e.g., Chapter 1: Physical Quantities"
+            class="w-full px-3 py-2 text-xs sm:text-sm rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500"
+          />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Subject / Folder *</label>
+          <input
+            id="pdf-subject-input"
+            type="text"
+            list="subject-suggestions"
+            required
+            placeholder="e.g., Physics, Math, Chemistry, Notes"
+            class="w-full px-3 py-2 text-xs sm:text-sm rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500"
+          />
+          <datalist id="subject-suggestions">
+            <option value="Physics"></option>
+            <option value="Mathematics"></option>
+            <option value="Chemistry"></option>
+            <option value="Computer Science"></option>
+            <option value="Notes"></option>
+          </datalist>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">PDF URL or Relative GitHub Path *</label>
+          <input
+            id="pdf-url-input"
+            type="text"
+            required
+            placeholder="./pdfs/physics-ch1.pdf or https://..."
+            class="w-full px-3 py-2 text-xs sm:text-sm rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500"
+          />
+          <p class="text-[11px] text-slate-400 mt-1">Tip: For GitHub Pages, upload PDFs to a <code class="text-sky-400">pdfs/</code> folder and enter <code class="text-sky-400">./pdfs/filename.pdf</code>.</p>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="cancel-modal-btn" class="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs font-semibold transition">
+            Cancel
+          </button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition shadow">
+            Save to Library
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Banner -->
+  <div id="toast-banner" class="hidden fixed bottom-5 right-5 z-50 max-w-sm bg-slate-900 dark:bg-slate-800 border border-slate-700 text-white px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-2.5 text-xs sm:text-sm">
+    <span class="w-2 h-2 rounded-full bg-sky-400 shrink-0"></span>
+    <span id="toast-message">Notification</span>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. GITHUB PAGES LIBRARY CONFIGURATION
+    // Edit this array before pushing to GitHub so your study PDFs load on any device!
+    // =========================================================================
+    const DEFAULT_LIBRARY = [
+      {
+        id: 'gh-phys-01',
+        title: 'Physics — Short & Long Q&A Guide',
+        subject: 'Physics',
+        url: './pdfs/physics-qa.pdf',
+      },
+      {
+        id: 'gh-math-01',
+        title: 'Calculus & Algebra Formula Sheet',
+        subject: 'Mathematics',
+        url: './pdfs/math-formulas.pdf',
+      },
+      {
+        id: 'gh-chem-01',
+        title: 'Organic Chemistry Reaction Notes',
+        subject: 'Chemistry',
+        url: './pdfs/chemistry-notes.pdf',
+      },
+      {
+        id: 'gh-sample-01',
+        title: 'PDF.js Sample Research Paper (Online)',
+        subject: 'Notes',
+        url: 'https://raw.githubusercontent.com/mozilla/pdf.js/ba2edeae/web/compressed.tracemonkey-pldi-09.pdf',
+      },
+    ];
+
+    // Configure PDF.js Web Worker
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+    // Storage Keys
+    const STORAGE_KEY_DOCS = 'studyhub_custom_pdfs_v1';
+    const STORAGE_KEY_NOTES = 'studyhub_pdf_notes_v1';
+    const STORAGE_KEY_THEME = 'studyhub_theme_v1';
+
+    // Application State
+    let libraryDocs = [];
+    let selectedSubject = 'All';
+    let searchQuery = '';
+    let activeDoc = null;
+
+    let pdfDoc = null;
+    let currentPage = 1;
+    let totalPages = 0;
+    let currentScale = 1.2;
+    let isRendering = false;
+    let pendingPage = null;
+    let activeObjectUrl = null;
+
+    // DOM References
+    const librarySidebar = document.getElementById('library-sidebar');
+    const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+    const subjectFoldersEl = document.getElementById('subject-folders');
+    const pdfListEl = document.getElementById('pdf-list');
+    const totalDocsBadge = document.getElementById('total-docs-badge');
+    const searchInput = document.getElementById('search-input');
+
+    const canvas = document.getElementById('pdf-canvas');
+    const ctx = canvas.getContext('2d');
+    const viewerContainer = document.getElementById('viewer-container');
+    const loader = document.getElementById('loader');
+    const emptyState = document.getElementById('empty-state');
+    const emptyStateMsg = document.getElementById('empty-state-msg');
+    const openExternalFallback = document.getElementById('open-external-fallback');
+    const canvasWrapper = document.getElementById('canvas-wrapper');
+
+    const docTitleEl = document.getElementById('doc-title');
+    const docStatusEl = document.getElementById('doc-status');
+    const activeSubjectTag = document.getElementById('active-subject-tag');
+    const pageInput = document.getElementById('page-input');
+    const pageCountEl = document.getElementById('page-count');
+    const zoomLevelEl = document.getElementById('zoom-level');
+
+    const prevBtn = document.getElementById('prev-page');
+    const nextBtn = document.getElementById('next-page');
+    const zoomInBtn = document.getElementById('zoom-in');
+    const zoomOutBtn = document.getElementById('zoom-out');
+    const zoomResetBtn = document.getElementById('zoom-reset');
+    const downloadBtn = document.getElementById('download-btn');
+
+    const notesPanel = document.getElementById('notes-panel');
+    const notesDocName = document.getElementById('notes-doc-name');
+    const notesTextarea = document.getElementById('study-notes-textarea');
+
+    const addModal = document.getElementById('add-pdf-modal');
+    const addPdfForm = document.getElementById('add-pdf-form');
+
+    const toastBanner = document.getElementById('toast-banner');
+    const toastMessage = document.getElementById('toast-message');
+    let toastTimer = null;
+
+    // =========================================================================
+    // 2. INITIALIZATION & STORAGE HELPERS
+    // =========================================================================
+
+    function showToast(msg) {
+      toastMessage.textContent = msg;
+      toastBanner.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastBanner.classList.add('hidden'), 3200);
+    }
+
+    function loadLibraryFromStorage() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_DOCS) || '[]');
+        // Merge DEFAULT_LIBRARY with user-added localStorage items (avoiding duplicate IDs)
+        const existingIds = new Set(DEFAULT_LIBRARY.map((d) => d.id));
+        const customOnly = saved.filter((d) => !existingIds.has(d.id));
+        libraryDocs = [...DEFAULT_LIBRARY, ...customOnly];
+      } catch (e) {
+        libraryDocs = [...DEFAULT_LIBRARY];
+      }
+    }
+
+    function saveCustomDocsToStorage() {
+      const defaultIds = new Set(DEFAULT_LIBRARY.map((d) => d.id));
+      const customOnly = libraryDocs.filter((d) => !defaultIds.has(d.id));
+      localStorage.setItem(STORAGE_KEY_DOCS, JSON.stringify(customOnly));
+    }
+
+    function getNotesMap() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY_NOTES) || '{}');
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function loadNotesForActiveDoc() {
+      if (!activeDoc) {
+        notesDocName.textContent = 'No PDF selected';
+        notesTextarea.value = '';
+        notesTextarea.disabled = true;
+        return;
+      }
+      notesDocName.textContent = activeDoc.title;
+      notesTextarea.disabled = false;
+      const notesMap = getNotesMap();
+      notesTextarea.value = notesMap[activeDoc.id] || '';
+    }
+
+    // =========================================================================
+    // 3. SIDEBAR: SUBJECT FOLDERS & PDF LIST RENDERING
+    // =========================================================================
+
+    function renderFolders() {
+      const subjects = ['All', ...new Set(libraryDocs.map((d) => d.subject.trim()).filter(Boolean))];
+      subjectFoldersEl.innerHTML = '';
+
+      subjects.forEach((subj) => {
+        const isActive = selectedSubject === subj;
+        const count =
+          subj === 'All'
+            ? libraryDocs.length
+            : libraryDocs.filter((d) => d.subject === subj).length;
+
+        const btn = document.createElement('button');
+        btn.className = `px-2.5 py-1 rounded-lg text-xs font-medium transition flex items-center gap-1.5 ${
+          isActive
+            ? 'bg-sky-600 text-white shadow-xs'
+            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+        }`;
+        btn.innerHTML = `<span>${subj}</span><span class="text-[10px] opacity-75">(${count})</span>`;
+        btn.addEventListener('click', () => {
+          selectedSubject = subj;
+          renderFolders();
+          renderPdfList();
+        });
+        subjectFoldersEl.appendChild(btn);
+      });
+
+      totalDocsBadge.textContent = `${libraryDocs.length} file${libraryDocs.length === 1 ? '' : 's'}`;
+    }
+
+    function renderPdfList() {
+      const q = searchQuery.toLowerCase().trim();
+      const filtered = libraryDocs.filter((doc) => {
+        const matchesSubj = selectedSubject === 'All' || doc.subject === selectedSubject;
+        const matchesQuery =
+          !q ||
+          doc.title.toLowerCase().includes(q) ||
+          doc.subject.toLowerCase().includes(q);
+        return matchesSubj && matchesQuery;
+      });
+
+      pdfListEl.innerHTML = '';
+
+      if (filtered.length === 0) {
+        pdfListEl.innerHTML = `
+          <div class="text-center py-8 px-3">
+            <p class="text-xs text-slate-400">No PDFs match your filter.</p>
+          </div>
+        `;
+        return;
+      }
+
+      const defaultIds = new Set(DEFAULT_LIBRARY.map((d) => d.id));
+
+      filtered.forEach((doc) => {
+        const isSelected = activeDoc && activeDoc.id === doc.id;
+        const isCustom = !defaultIds.has(doc.id);
+
+        const card = document.createElement('div');
+        card.className = `group relative p-2.5 rounded-xl border cursor-pointer transition flex items-start justify-between gap-2 ${
+          isSelected
+            ? 'bg-sky-500/10 border-sky-500/50 text-sky-700 dark:text-sky-300'
+            : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+        }`;
+
+        card.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 mb-1">
+              <span class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                ${escapeHtml(doc.subject)}
+              </span>
+              ${isCustom ? '<span class="text-[10px] text-amber-500 font-medium">Custom</span>' : ''}
+            </div>
+            <h4 class="text-xs font-semibold text-slate-800 dark:text-slate-100 leading-snug line-clamp-2">
+              ${escapeHtml(doc.title)}
+            </h4>
+          </div>
+          ${
+            isCustom
+              ? `<button data-delete-id="${doc.id}" title="Remove custom PDF" class="opacity-0 group-hover:opacity-100 p-1 rounded-md text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition shrink-0">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                  </svg>
+                </button>`
+              : ''
+          }
+        `;
+
+        card.addEventListener('click', (e) => {
+          const delBtn = e.target.closest('[data-delete-id]');
+          if (delBtn) {
+            e.stopPropagation();
+            deleteCustomDoc(delBtn.getAttribute('data-delete-id'));
+            return;
+          }
+          openStudyDocument(doc);
+          // Close mobile drawer automatically
+          if (window.innerWidth < 1024) toggleMobileSidebar(false);
+        });
+
+        pdfListEl.appendChild(card);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function deleteCustomDoc(id) {
+      libraryDocs = libraryDocs.filter((d) => d.id !== id);
+      saveCustomDocsToStorage();
+      renderFolders();
+      renderPdfList();
+      showToast('Removed PDF from your custom list.');
+    }
+
+    // =========================================================================
+    // 4. PDF.JS VIEWER & RENDER ENGINE
+    // =========================================================================
+
+    function updateControls() {
+      const hasDoc = Boolean(pdfDoc);
+      pageInput.disabled = !hasDoc;
+      downloadBtn.disabled = !activeDoc;
+      zoomInBtn.disabled = !hasDoc || currentScale >= 3.0;
+      zoomOutBtn.disabled = !hasDoc || currentScale <= 0.5;
+      zoomResetBtn.disabled = !hasDoc;
+
+      prevBtn.disabled = !hasDoc || currentPage <= 1;
+      nextBtn.disabled = !hasDoc || currentPage >= totalPages;
+
+      pageInput.value = hasDoc ? currentPage : 0;
+      pageInput.max = totalPages;
+      pageCountEl.textContent = totalPages;
+      zoomLevelEl.textContent = `${Math.round((currentScale / 1.2) * 100)}%`;
+    }
+
+    async function renderPage(pageNum) {
+      if (!pdfDoc) return;
+      isRendering = true;
+
+      try {
+        const page = await pdfDoc.getPage(pageNum);
+        const outputScale = window.devicePixelRatio || 1;
+        const viewport = page.getViewport({ scale: currentScale });
+
+        canvas.width = Math.floor(viewport.width * outputScale);
+        canvas.height = Math.floor(viewport.height * outputScale);
+        canvas.style.width = `${Math.floor(viewport.width)}px`;
+        canvas.style.height = `${Math.floor(viewport.height)}px`;
+
+        const transform = outputScale !== 1 ? [outputScale, 0, 0, outputScale, 0, 0] : null;
+        await page.render({ canvasContext: ctx, transform, viewport }).promise;
+        docStatusEl.textContent = `Page ${currentPage} of ${totalPages}`;
+      } catch (err) {
+        console.error('Render error:', err);
+        showToast('Error rendering page.');
+      } finally {
+        isRendering = false;
+        updateControls();
+        if (pendingPage !== null) {
+          const nextNum = pendingPage;
+          pendingPage = null;
+          renderPage(nextNum);
+        }
+      }
+    }
+
+    function queueRenderPage(num) {
+      if (isRendering) {
+        pendingPage = num;
+      } else {
+        renderPage(num);
+      }
+    }
+
+    async function openStudyDocument(doc) {
+      activeDoc = doc;
+      renderPdfList();
+      loadNotesForActiveDoc();
+
+      docTitleEl.textContent = doc.title;
+      activeSubjectTag.textContent = doc.subject;
+      activeSubjectTag.classList.remove('hidden');
+      docStatusEl.textContent = 'Loading PDF...';
+
+      loader.classList.remove('hidden');
+      emptyState.classList.add('hidden');
+      canvasWrapper.classList.remove('hidden');
+      openExternalFallback.classList.add('hidden');
+
+      try {
+        const loadingTask = pdfjsLib.getDocument(doc.url);
+        pdfDoc = await loadingTask.promise;
+
+        totalPages = pdfDoc.numPages;
+        currentPage = 1;
+
+        if (window.innerWidth < 640) {
+          const firstPage = await pdfDoc.getPage(1);
+          const unscaled = firstPage.getViewport({ scale: 1 });
+          const availWidth = Math.max(260, viewerContainer.clientWidth - 32);
+          currentScale = Math.max(0.5, Math.min(1.2, availWidth / unscaled.width));
+        }
+
+        await renderPage(currentPage);
+      } catch (err) {
+        console.warn('Could not render PDF inside canvas:', err);
+        pdfDoc = null;
+        totalPages = 0;
+        currentPage = 0;
+        canvasWrapper.classList.add('hidden');
+        emptyState.classList.remove('hidden');
+        docStatusEl.textContent = 'Could not load directly in viewer';
+
+        emptyStateMsg.innerHTML = `Could not load <strong>${escapeHtml(
+          doc.title
+        )}</strong> directly (file may not be uploaded to GitHub yet, or external server blocks CORS).`;
+
+        if (doc.url && !doc.url.startsWith('blob:')) {
+          openExternalFallback.href = doc.url;
+          openExternalFallback.classList.remove('hidden');
+        }
+        updateControls();
+      } finally {
+        loader.classList.add('hidden');
+      }
+    }
+
+    // =========================================================================
+    // 5. UI CONTROLS, SCRATCHPAD, THEME & MODAL EVENTS
+    // =========================================================================
+
+    function toggleMobileSidebar(forceOpen) {
+      const isCurrentlyClosed = librarySidebar.classList.contains('-translate-x-full');
+      const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : isCurrentlyClosed;
+      if (shouldOpen) {
+        librarySidebar.classList.remove('-translate-x-full');
+        sidebarBackdrop.classList.remove('hidden');
+      } else {
+        librarySidebar.classList.add('-translate-x-full');
+        sidebarBackdrop.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('open-sidebar-btn').addEventListener('click', () => {
+      if (window.innerWidth < 1024) {
+        toggleMobileSidebar();
+      } else {
+        librarySidebar.classList.toggle('hidden');
+      }
+    });
+
+    document.getElementById('close-sidebar-btn').addEventListener('click', () => toggleMobileSidebar(false));
+    sidebarBackdrop.addEventListener('click', () => toggleMobileSidebar(false));
+
+    // Search Filter
+    searchInput.addEventListener('input', (e) => {
+      searchQuery = e.target.value;
+      renderPdfList();
+    });
+
+    // Pagination & Zoom
+    prevBtn.addEventListener('click', () => {
+      if (currentPage <= 1) return;
+      currentPage--;
+      queueRenderPage(currentPage);
+      viewerContainer.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+    nextBtn.addEventListener('click', () => {
+      if (currentPage >= totalPages) return;
+      currentPage++;
+      queueRenderPage(currentPage);
+      viewerContainer.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+    pageInput.addEventListener('change', () => {
+      const val = parseInt(pageInput.value, 10);
+      if (!isNaN(val) && val >= 1 && val <= totalPages) {
+        currentPage = val;
+        queueRenderPage(currentPage);
+        viewerContainer.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        pageInput.value = currentPage;
+      }
+    });
+
+    zoomInBtn.addEventListener('click', () => {
+      if (currentScale >= 3.0) return;
+      currentScale = +(currentScale + 0.2).toFixed(2);
+      queueRenderPage(currentPage);
+    });
+
+    zoomOutBtn.addEventListener('click', () => {
+      if (currentScale <= 0.5) return;
+      currentScale = +(currentScale - 0.2).toFixed(2);
+      queueRenderPage(currentPage);
+    });
+
+    zoomResetBtn.addEventListener('click', () => {
+      currentScale = 1.2;
+      queueRenderPage(currentPage);
+    });
+
+    // Download / Open Original
+    downloadBtn.addEventListener('click', () => {
+      if (!activeDoc || !activeDoc.url) return;
+      const a = document.createElement('a');
+      a.href = activeDoc.url;
+      a.download = `${activeDoc.title.replace(/[^a-z0-9-_]+/gi, '_')}.pdf`;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    });
+
+    // Local PDF Upload
+    document.getElementById('local-file-upload').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file || file.type !== 'application/pdf') {
+        showToast('Please select a valid PDF file.');
+        return;
+      }
+      if (activeObjectUrl) URL.revokeObjectURL(activeObjectUrl);
+      activeObjectUrl = URL.createObjectURL(file);
+
+      const localDoc = {
+        id: 'local-' + Date.now(),
+        title: file.name.replace(/\.pdf$/i, ''),
+        subject: 'Local Files',
+        url: activeObjectUrl,
+      };
+      openStudyDocument(localDoc);
+      showToast(`Opened "${file.name}"`);
+    });
+
+    // Study Scratchpad Panel
+    document.getElementById('toggle-notes-btn').addEventListener('click', () => {
+      notesPanel.classList.toggle('hidden');
+    });
+
+    document.getElementById('close-notes-btn').addEventListener('click', () => {
+      notesPanel.classList.add('hidden');
+    });
+
+    notesTextarea.addEventListener('input', () => {
+      if (!activeDoc) return;
+      const notesMap = getNotesMap();
+      notesMap[activeDoc.id] = notesTextarea.value;
+      localStorage.setItem(STORAGE_KEY_NOTES, JSON.stringify(notesMap));
+    });
+
+    document.getElementById('insert-page-stamp-btn').addEventListener('click', () => {
+      if (!activeDoc) return;
+      const stamp = `\n[Page ${currentPage || 1}] `;
+      notesTextarea.value += stamp;
+      notesTextarea.focus();
+      notesTextarea.dispatchEvent(new Event('input'));
+    });
+
+    document.getElementById('copy-notes-btn').addEventListener('click', () => {
+      if (!notesTextarea.value.trim()) {
+        showToast('Scratchpad is empty.');
+        return;
+      }
+      notesTextarea.select();
+      document.execCommand('copy');
+      showToast('Study notes copied to clipboard!');
+    });
+
+    // Light / Dark Study Mode Toggle
+    const themeToggleBtn = document.getElementById('theme-toggle-btn');
+    const iconSun = document.getElementById('icon-sun');
+    const iconMoon = document.getElementById('icon-moon');
+
+    function applyTheme(mode) {
+      if (mode === 'dark') {
+        document.body.classList.add('dark');
+        iconSun.classList.remove('hidden');
+        iconMoon.classList.add('hidden');
+      } else {
+        document.body.classList.remove('dark');
+        iconSun.classList.add('hidden');
+        iconMoon.classList.remove('hidden');
+      }
+      localStorage.setItem(STORAGE_KEY_THEME, mode);
+    }
+
+    themeToggleBtn.addEventListener('click', () => {
+      const isDark = document.body.classList.contains('dark');
+      applyTheme(isDark ? 'light' : 'dark');
+    });
+
+    // Full-Screen Reading Mode
+    document.getElementById('fullscreen-btn').addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {
+          showToast('Full-screen mode blocked by browser.');
+        });
+      } else {
+        document.exitFullscreen();
+      }
+    });
+
+    // Add PDF Modal Logic
+    function openAddModal() {
+      addPdfForm.reset();
+      addModal.classList.remove('hidden');
+      document.getElementById('pdf-title-input').focus();
+    }
+
+    function closeAddModal() {
+      addModal.classList.add('hidden');
+    }
+
+    document.getElementById('open-add-modal-btn').addEventListener('click', openAddModal);
+    document.getElementById('empty-add-btn').addEventListener('click', openAddModal);
+    document.getElementById('close-modal-btn').addEventListener('click', closeAddModal);
+    document.getElementById('cancel-modal-btn').addEventListener('click', closeAddModal);
+
+    addPdfForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const title = document.getElementById('pdf-title-input').value.trim();
+      const subject = document.getElementById('pdf-subject-input').value.trim() || 'General';
+      const url = document.getElementById('pdf-url-input').value.trim();
+
+      if (!title || !url) return;
+
+      const newDoc = {
+        id: 'custom-' + Date.now(),
+        title,
+        subject,
+        url,
+      };
+
+      libraryDocs.push(newDoc);
+      saveCustomDocsToStorage();
+      selectedSubject = subject;
+      renderFolders();
+      renderPdfList();
+      closeAddModal();
+      openStudyDocument(newDoc);
+      showToast(`Added "${title}" to ${subject}`);
+    });
+
+    // Copy Library JSON for Permanent GitHub Hosting
+    document.getElementById('export-config-btn').addEventListener('click', () => {
+      const cleanExport = libraryDocs.filter((d) => !d.url.startsWith('blob:'));
+      const jsonText = JSON.stringify(cleanExport, null, 2);
+
+      const tempInput = document.createElement('textarea');
+      tempInput.value = jsonText;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+
+      showToast('Library JSON copied! Paste into DEFAULT_LIBRARY in index.html.');
+    });
+
+    // Keyboard Shortcuts
+    window.addEventListener('keydown', (e) => {
+      const tag = document.activeElement.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (!pdfDoc) return;
+      if (e.key === 'ArrowLeft') prevBtn.click();
+      if (e.key === 'ArrowRight') nextBtn.click();
+      if (e.key === '+' || e.key === '=') zoomInBtn.click();
+      if (e.key === '-') zoomOutBtn.click();
+    });
+
+    // Boot Application
+    window.addEventListener('DOMContentLoaded', () => {
+      const savedTheme = localStorage.getItem(STORAGE_KEY_THEME) || 'dark';
+      applyTheme(savedTheme);
+
+      loadLibraryFromStorage();
+      renderFolders();
+      renderPdfList();
+
+      // Check ?doc=id or ?file=url query parameter, otherwise open last/online sample
+      const params = new URLSearchParams(window.location.search);
+      const fileParam = params.get('file');
+      if (fileParam) {
+        openStudyDocument({
+          id: 'query-' + Date.now(),
+          title: fileParam.split('/').pop() || 'Study Document',
+          subject: 'Shared',
+          url: fileParam,
+        });
+      } else {
+        // Auto-open the online sample PDF first so the viewer works immediately out of the box
+        const initialDoc = libraryDocs[libraryDocs.length - 1] || libraryDocs[0];
+        if (initialDoc) {
+          openStudyDocument(initialDoc);
+        } else {
+          emptyState.classList.remove('hidden');
+          updateControls();
+        }
+      }
+    });
+  </script>
+</body>
+</html>
